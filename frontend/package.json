@@ -9,7 +9,12 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "dev:vinext": "vite dev --port 3001",
+    "build:vinext": "vite build",
+    "start:vinext": "vite preview",
+    "deploy:vinext": "vinext-cloudflare deploy",
+    "deploy:response-store": "cf deploy --prebuilt --mode production --worker nyayamitra-frontend-response-store"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.0",
@@ -42,10 +47,10 @@
     "jsdom": "^25.0.1",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.2",
-    "vite": "^7.3.8",
     "vitest": "^5.1.2"
   },
   "overrides": {
     "postcss": "^8.5.33"
-  }
+  },
+  "type": "module"
 }
