@@ -1,0 +1,119 @@
+:root {
+  --primary: #1e3a8a;
+  --primary-hover: #1e40af;
+  --primary-foreground: #ffffff;
+  --primary-tint: #e9effb;
+  --accent: #0f766e;
+  --accent-tint: #e5f4f1;
+  --background: #fafaf7;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-muted: #f3f5f9;
+  --surface-glass: rgb(255 255 255 / 90%);
+  --text: #111827;
+  --muted: #4b5563;
+  --border: #e5e7eb;
+  --border-strong: #a4afbf;
+  --focus-ring: #0b625c;
+  --success: #15803d;
+  --success-tint: #e9f5ec;
+  --warning: #b45309;
+  --warning-tint: #fff3dc;
+  --danger: #b91c1c;
+  --danger-tint: #fff0ef;
+  --header-surface: rgb(255 255 255 / 92%);
+  --chat-user: #e9effb;
+  --hero-gradient: linear-gradient(125deg, #ffffff 8%, #f1f5fb 57%, #e8f4f1 100%);
+  --hero-glow: rgb(34 139 126 / 18%);
+  --hero-orbit: rgb(30 58 138 / 24%);
+  --scene-base: #7e9fdb;
+  --scene-accent: #38a59a;
+  --scene-backdrop: #eef3fc;
+  --scene-key-light: #ffffff;
+  --scene-fill-light: #54b8aa;
+  --shadow-color: rgb(26 39 66 / 12%);
+  --overlay-color: rgb(9 17 31 / 58%);
+  --shadow-card: 0 16px 42px -24px var(--shadow-color);
+  --shadow-float: 0 32px 90px -38px var(--shadow-color);
+  color-scheme: light;
+}
+
+.dark {
+  --primary: #b5c9ff;
+  --primary-hover: #d3deff;
+  --primary-foreground: #121b2c;
+  --primary-tint: #263552;
+  --accent: #73dfd0;
+  --accent-tint: #183a3b;
+  --background: #0d1422;
+  --surface: #151f31;
+  --surface-raised: #1a263b;
+  --surface-muted: #202c41;
+  --surface-glass: rgb(18 27 43 / 92%);
+  --text: #f5f7fc;
+  --muted: #bdc7d8;
+  --border: #344157;
+  --border-strong: #8290a6;
+  --focus-ring: #ffe08a;
+  --success: #85d9a1;
+  --success-tint: #1d382d;
+  --warning: #ffd08a;
+  --warning-tint: #46341e;
+  --danger: #ffaaa5;
+  --danger-tint: #442a31;
+  --header-surface: rgb(15 23 38 / 94%);
+  --chat-user: #25334b;
+  --hero-gradient: linear-gradient(125deg, #151f31 8%, #192840 57%, #173538 100%);
+  --hero-glow: rgb(67 190 170 / 16%);
+  --hero-orbit: rgb(181 201 255 / 24%);
+  --scene-base: #b4c8ff;
+  --scene-accent: #6fe0d1;
+  --scene-backdrop: #121c30;
+  --scene-key-light: #b8ceff;
+  --scene-fill-light: #52c7bd;
+  --shadow-color: rgb(0 0 0 / 42%);
+  --overlay-color: rgb(0 0 0 / 72%);
+  color-scheme: dark;
+}
+
+html.high-contrast:not(.dark) {
+  --primary: #102a67;
+  --primary-hover: #071d50;
+  --primary-foreground: #ffffff;
+  --accent: #07574f;
+  --background: #ffffff;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-muted: #f1f1f1;
+  --text: #050505;
+  --muted: #242424;
+  --border: #595959;
+  --border-strong: #333333;
+  --focus-ring: #050505;
+  --scene-base: #5478c0;
+  --scene-accent: #07574f;
+  --scene-backdrop: #ffffff;
+  --scene-key-light: #ffffff;
+  --scene-fill-light: #07574f;
+}
+
+html.dark.high-contrast {
+  --primary: #d2deff;
+  --primary-hover: #ffffff;
+  --primary-foreground: #080808;
+  --accent: #9af4e5;
+  --background: #000000;
+  --surface: #090909;
+  --surface-raised: #101010;
+  --surface-muted: #1a1a1a;
+  --text: #ffffff;
+  --muted: #f0f0f0;
+  --border: #c5c5c5;
+  --border-strong: #ffffff;
+  --focus-ring: #ffeb75;
+  --scene-base: #d2deff;
+  --scene-accent: #9af4e5;
+  --scene-backdrop: #000000;
+  --scene-key-light: #ffffff;
+  --scene-fill-light: #9af4e5;
+}
