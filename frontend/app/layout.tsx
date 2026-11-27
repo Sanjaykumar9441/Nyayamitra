@@ -4,6 +4,7 @@ import "@fontsource-variable/noto-sans-telugu";
 import { SiteShell } from "@/components/features/site-shell";
 import { LanguageProvider } from "@/lib/language";
 import { ThemeProvider } from "@/components/features/theme-provider";
+import { AuthProvider } from "@/lib/supabase/auth-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -17,7 +18,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body>
         <ThemeProvider>
           <LanguageProvider>
-            <SiteShell>{children}</SiteShell>
+            <AuthProvider>
+              <SiteShell>{children}</SiteShell>
+            </AuthProvider>
           </LanguageProvider>
         </ThemeProvider>
       </body>

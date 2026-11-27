@@ -81,7 +81,20 @@
 - Added upload rejection tests for unsupported extensions, MIME mismatch, invalid PDF signatures, and oversized payloads; existing authorization and consent tests cover ownership and revocation.
 - Added synthetic legal-answer safety cases for missing jurisdiction, urgent escalation, prompt injection, unsupported claims, and fail-closed behavior. This fixture checks safety invariants, not legal answer accuracy.
 - Added browser coverage for consent revocation, JSON export, matter deletion, and Telugu assistant text wrapping at 360 px. Fixed narrow-screen Telugu heading overflow and aligned the high-contrast test with the actual header control.
-- Production-readiness acceptance criteria are not all met: no reviewed legal-source corpus or verified local legal-aid dataset is available, no live Supabase project has been configured, and human Telugu/screen-reader review is still required.
+- Production-readiness acceptance criteria are not all met: no reviewed legal-source corpus or verified local legal-aid dataset is available, live deployment settings have not been independently verified from this repository, and human Telugu/screen-reader review is still required.
+
+## Supabase Authentication Implementation
+
+**Status:** Implemented and locally verified; live Supabase/Brevo integration and two-account isolation tests remain pending
+
+- Added Supabase browser auth with PKCE signup/login, email verification callback, password reset and update, cookie-backed session persistence/refresh, and logout. `NEXT_PUBLIC_AUTH_MODE=demo` preserves existing demo behavior; real auth is enabled only with `NEXT_PUBLIC_AUTH_MODE=supabase`.
+- Added Next.js middleware protection for dashboard, assistant, intake, drafts, matters, documents, workspace and settings routes. The API client sends the current Supabase access token instead of creating demo tokens in real-auth mode.
+- Tightened production JWT validation to require the project's issuer, `authenticated` audience, an authenticated role, and a non-anonymous user. Demo JWTs remain disabled only when `APP_DEMO_MODE=false`.
+- Added authenticated `/api/v1/profile` read/update endpoints with email kept server-managed, additive profile columns and an `auth.users` synchronization trigger in migration `005_auth_profiles.sql`. Existing data APIs continue to filter by the verified principal's user ID while using the server-only service role for database requests.
+- Supabase Storage now uses the public anon/publishable API key plus each request's verified user JWT; service-role credentials are no longer used for file operations, so the existing per-user Storage RLS policies are enforced.
+- Added `AUTH_SETUP.md` with Vercel/Render environment placement, Supabase redirect configuration, Brevo SMTP settings, migration order and live acceptance steps. Never add the service-role key to Vercel or frontend variables.
+- The repository remains in demo mode by default. Do not switch `APP_DEMO_MODE=false` until migration `005`, both deployment configurations and live signup/verification/login/refresh/logout/reset/profile/ownership/storage checks are complete.
+- The user reports that a Supabase project exists and four SQL operations were run. This session cannot inspect that project's migration history or Brevo SMTP state; apply migration `005` after verifying migrations `001`–`004` are present, then test email delivery and the complete flow with two test accounts.
 
 ## What is real, mocked, and still needs configuration
 
@@ -92,7 +105,7 @@
 | Chat, intake and drafts | The connected workspace uses the local authenticated demo API. Chat retrieves only reviewed, verified source excerpts and fails closed if none apply; no external LLM or legal interpretation is enabled. Triage remains `501`. Draft and document APIs are connected to the frontend. |
 | Legal sources | Ingestion, chunking, retrieval, metadata filters, citation validation and the API are implemented. No source corpus is seeded, so the demo cannot provide a grounded legal answer until reviewed sources are ingested. |
 | Directory | The API filters to verified entries, but no contacts are seeded. |
-| Credentials and deployment | Demo works without external keys. No Supabase project or credentials were available; migrations 001/002/003 have not been applied to a live project. Production Supabase configuration and a shared rate limiter for multi-instance deployment remain deployment work. No secret values are in the repository. |
+| Credentials and deployment | Demo works without external keys. The user reports a Supabase project and four SQL operations, but the live schema, SMTP delivery, migrations and deployment variables were not independently verified. Apply migration 005 and run live checks before enabling production auth. Production Supabase configuration and a shared rate limiter for multi-instance deployment remain deployment work. No secret values are in the repository. |
 
 ## Verification run
 
@@ -100,7 +113,7 @@
 - Backend: `python -m ruff check app tests`, `python -m ruff format --check app tests`, and `python -m mypy app` pass; `python -m pytest` reports 22 passed with one Starlette/httpx deprecation warning.
 - Phase 3 live smoke test: `python -m uvicorn app.main:app --host 127.0.0.1 --port 8766`; `/health` and `/docs` returned HTTP 200, demo auth returned 201, and `/api/v1/chat` returned HTTP 200 with `needs_verification` and zero sources as expected for an empty corpus. The smoke-test guest row was removed.
 - Existing local SQLite demo DB initialized with the added Phase 3 columns (`ingested_at`, `chunk_index`, `content_hash`); source-ingestion CLI help was verified.
-- Supabase migrations 001/002 were reviewed but not executed or integration-tested because no Supabase project/credentials or local SQL migration validator are configured.
+- At Phase 3, Supabase migrations 001/002 were reviewed but not executed or integration-tested because no Supabase project/credentials or local SQL migration validator were configured.
 - Phase 4: `python -m ruff check app tests`, `python -m ruff format --check app tests`, `python -m mypy app`, and `python -m pytest` pass; pytest reports 28 passed with five Starlette/httpx deprecation warnings. A temporary backend server returned HTTP 200 for `/health` and `/docs`.
 - Phase 4 integration tests verify English PDF output and Unicode Telugu DOCX output. No Telugu TrueType font was available in the local environment, so Telugu PDF export returned the documented 422 response; no live visual rendering check was possible.
 - Supabase migration `003_phase4_documents.sql` has not been applied or integration-tested because no Supabase project/credentials are configured.
@@ -113,6 +126,9 @@
 - Phase 7 backend: `.\.venv\Scripts\python.exe -m ruff check app tests`, `.\.venv\Scripts\python.exe -m ruff format --check app tests`, `.\.venv\Scripts\python.exe -m mypy app`, and `.\.venv\Scripts\python.exe -m pytest` pass; pytest reports 37 passed. Six Starlette deprecation warnings remain in dependencies/framework status-code constants.
 - Phase 7 frontend: `npm run lint`, `npm run typecheck`, `npm run test` (4 tests), and `npm run build` pass. The final Playwright suite passes all 12 tests, including the 120-case route/language/theme/viewport matrix, accessibility checks, privacy flows, and keyboard workflows. The matrix checks no horizontal overflow and zero axe critical or color-contrast violations.
 - `npm audit --omit=dev` reports 0 vulnerabilities.
+- Supabase auth update: `.\.venv\Scripts\python.exe -m ruff check app tests`, `.\.venv\Scripts\python.exe -m ruff format --check app tests`, `.\.venv\Scripts\python.exe -m mypy app`, and `.\.venv\Scripts\python.exe -m pytest` pass; pytest reports 43 passed. New tests cover accepted/rejected Supabase JWT roles, profile persistence/field restrictions, and authenticated Storage headers.
+- Supabase auth update: `npm run lint`, `npm run typecheck`, `npm run test` (6 tests), `npm run test:e2e` (13 tests; the 120-combination route matrix plus auth-demo, privacy and accessibility workflows), and `npm run build` pass. Auth-specific live email flows and two-account tests still require the user's configured project.
+- `npm audit` and `npm audit --omit=dev` both report 0 vulnerabilities after updating the affected Vite dependency.
 
 ## Decisions and assumptions
 
@@ -122,7 +138,7 @@
 - “Emergency help” links to the listed official NALSA portal and explicitly says no emergency telephone number has been verified for this demo.
 - Demo auth uses a random signing secret per server process unless `DEMO_AUTH_SECRET` is configured; demo tokens do not survive restart by default. Local SQLite and uploaded files are stored under `backend/.data`.
 - The Supabase JWT verifier requires project Auth tokens signed with ES256 or RS256; legacy HS256 tokens are not accepted.
-- Production database/storage requests use the server-only Supabase service-role key, which bypasses RLS; route-level user and ownership filters therefore remain mandatory. The migration's RLS policies are defense in depth and were not live-tested.
+- Production PostgREST database requests use the server-only Supabase service-role key, which bypasses RLS; route-level user and ownership filters therefore remain mandatory. Storage uses the caller's user JWT so its per-user RLS policies apply. These policies still need live project validation.
 - The rate limiter is process-local and IP-keyed; production multi-instance deployment requires a shared limiter.
 - The default embedding implementation is deterministic feature hashing, not a pretrained legal/multilingual embedding model; retrieval relevance has only synthetic fixture coverage. The mock answer provider quotes exact source text and does not synthesize interpretations. A real model/provider and reviewed source corpus require separate configuration and evaluation.
 - The built-in prototype uses a small translation context rather than routing each locale under a prefix, preserving the requested page paths while allowing an in-page language switch.
@@ -131,12 +147,12 @@
 - English PDF export uses ReportLab's built-in font. Telugu PDF export requires `NYAYAMITRA_TELUGU_FONT` or an available known system font, and glyph shaping/coverage must be checked on the actual deployment host. DOCX output preserves Unicode text but does not embed a font.
 - The connected workspace uses the authenticated local demo API for draft and document workflows; it is not connected to a live Supabase deployment.
 
-## Remaining before production / Phase 8
+## Remaining before production
 
 - Ingest a small set of primary official sources only after qualified review, and evaluate retrieval/citation quality against a reviewed English/Telugu question set.
 - Select and configure a real embeddings/LLM provider only after reviewing its privacy, retention, training-use, regional-processing and contractual terms; add grounded-output evaluation before enabling generated answers.
-- Apply and integration-test Supabase migrations 001/002/003/004 and adapters in a configured Supabase project before production use.
-- Configure and validate production auth, database, storage, TLS, backups and a shared rate limiter.
+- Verify Supabase migrations 001–004 are present, apply `005_auth_profiles.sql`, and integration-test the Supabase database and user-JWT Storage adapters against the configured project.
+- Configure and validate Brevo SMTP, production auth redirects, database, storage, TLS, backups and a shared rate limiter; complete live signup, verification, session, password reset, profile and two-account isolation tests before disabling demo mode.
 - Verify Andhra Pradesh/District Legal Services Authority contacts and the applicable official service paths before presenting local referrals as verified.
 - Have a qualified reviewer validate Telugu legal terminology and accessibility with assistive technology.
 - Configure and verify a Telugu TrueType font for PDF generation, including visual Telugu shaping; configure OCR only if reviewed, tested OCR becomes available.

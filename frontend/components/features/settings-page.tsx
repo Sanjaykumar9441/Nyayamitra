@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { apiDownload, apiRequest, type Consent, type Conversation, type Document, type Draft, type Matter } from "@/lib/api";
+import { apiDownload, apiRequest, type Consent, type Conversation, type Document, type Draft, type Matter, type Profile } from "@/lib/api";
 import { useLanguage, type TextSize } from "@/lib/language";
+import { useAuth } from "@/lib/supabase/auth-provider";
 
 export function SettingsPage() {
+  const { enabled: authEnabled } = useAuth();
   const {
     highContrast,
     lowBandwidth,
@@ -29,6 +31,8 @@ export function SettingsPage() {
   const [pendingId, setPendingId] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [profile, setProfile] = useState<Profile | null>(null);
+  const [displayName, setDisplayName] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -38,14 +42,17 @@ export function SettingsPage() {
       apiRequest<Document[]>("/documents"),
       apiRequest<Conversation[]>("/conversations"),
       apiRequest<Consent[]>("/consents"),
+      authEnabled ? apiRequest<Profile>("/profile") : Promise.resolve(null),
     ])
-      .then(([loadedMatters, loadedDrafts, loadedDocuments, loadedConversations, loadedConsents]) => {
+      .then(([loadedMatters, loadedDrafts, loadedDocuments, loadedConversations, loadedConsents, loadedProfile]) => {
         if (!active) return;
         setMatters(loadedMatters);
         setDrafts(loadedDrafts);
         setDocuments(loadedDocuments);
         setConversations(loadedConversations);
         setConsents(loadedConsents);
+        setProfile(loadedProfile);
+        setDisplayName(loadedProfile?.display_name ?? "");
       })
       .catch((reason: unknown) => {
         if (active) setError(reason instanceof Error ? reason.message : t("saveFailed"));
@@ -54,7 +61,27 @@ export function SettingsPage() {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [t]);
+  }, [authEnabled, t]);
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPendingId("profile");
+    setError("");
+    setNotice("");
+    try {
+      const updated = await apiRequest<Profile>("/profile", {
+        method: "PATCH",
+        body: JSON.stringify({ display_name: displayName }),
+      });
+      setProfile(updated);
+      setDisplayName(updated.display_name ?? "");
+      setNotice(t("profileSaved"));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t("saveFailed"));
+    } finally {
+      setPendingId("");
+    }
+  }
 
   const terms = [
     [t("glossaryMatter"), t("glossaryMatterDefinition")],
@@ -135,6 +162,19 @@ export function SettingsPage() {
       <p className="eyebrow">{t("demoData")}</p>
       <h1>{t("privacyTitle")}</h1>
       <p className="lead">{t("accessibilityIntro")}</p>
+      {authEnabled && profile && (
+        <Card>
+          <h2>{t("profileTitle")}</h2>
+          <p className="muted">{profile.email}</p>
+          <form className="form-stack" onSubmit={saveProfile}>
+            <label className="form-field">
+              <span>{t("fullName")}</span>
+              <input maxLength={120} onChange={(event) => setDisplayName(event.target.value)} value={displayName} />
+            </label>
+            <Button disabled={pendingId === "profile"} type="submit">{t("saveChanges")}</Button>
+          </form>
+        </Card>
+      )}
       <Card>
         <div className="form-stack">
           <div className="form-field">

@@ -13,6 +13,7 @@ export default defineConfig({
       env: {
         DEMO_DATA_DIRECTORY: ".data\\e2e-tests",
         RATE_LIMIT_PER_MINUTE: "1000",
+        NEXT_PUBLIC_AUTH_MODE: "demo",
       },
       url: "http://127.0.0.1:8000/health",
       reuseExistingServer: !process.env.CI,

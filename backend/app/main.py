@@ -54,11 +54,11 @@ def create_app(
         if configured.demo_mode:
             storage = LocalStorageAdapter(configured.data_directory / "documents")
         else:
-            if configured.supabase_url is None or configured.supabase_service_role_key is None:
+            if configured.supabase_url is None or configured.supabase_anon_key is None:
                 raise ValueError("Supabase storage configuration is incomplete")
             storage = SupabaseStorageAdapter(
                 configured.supabase_url,
-                configured.supabase_service_role_key,
+                configured.supabase_anon_key,
                 configured.storage_bucket,
             )
 

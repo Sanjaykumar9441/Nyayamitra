@@ -15,7 +15,17 @@ class StoreError(RuntimeError):
 
 
 TABLE_COLUMNS: dict[str, frozenset[str]] = {
-    "users": frozenset({"id", "preferred_language", "accessibility_preferences", "created_at"}),
+    "users": frozenset(
+        {
+            "id",
+            "email",
+            "display_name",
+            "preferred_language",
+            "accessibility_preferences",
+            "created_at",
+            "updated_at",
+        }
+    ),
     "matters": frozenset(
         {
             "id",
@@ -177,9 +187,12 @@ _SQLITE_SCHEMA = """
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS users (
     id TEXT PRIMARY KEY,
+    email TEXT,
+    display_name TEXT,
     preferred_language TEXT NOT NULL DEFAULT 'en',
     accessibility_preferences TEXT NOT NULL DEFAULT '{}',
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    updated_at TEXT
 );
 CREATE TABLE IF NOT EXISTS matters (
     id TEXT PRIMARY KEY,
@@ -406,6 +419,9 @@ class SQLiteStore:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with sqlite3.connect(self._path) as connection:
             connection.executescript(_SQLITE_SCHEMA)
+            self._ensure_column(connection, "users", "email", "TEXT")
+            self._ensure_column(connection, "users", "display_name", "TEXT")
+            self._ensure_column(connection, "users", "updated_at", "TEXT")
             self._ensure_column(
                 connection, "generated_drafts", "fields", "TEXT NOT NULL DEFAULT '{}'"
             )

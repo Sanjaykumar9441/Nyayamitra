@@ -64,6 +64,37 @@ def auth(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
 
 
+def test_authenticated_profile_is_owner_scoped_and_rejects_email_changes(
+    client: TestClient,
+) -> None:
+    token, user_id = demo_user(client)
+
+    profile = client.get("/api/v1/profile", headers=auth(token))
+    assert profile.status_code == 200
+    assert profile.json() == {
+        "id": user_id,
+        "email": None,
+        "display_name": None,
+        "preferred_language": "en",
+    }
+
+    updated = client.patch(
+        "/api/v1/profile",
+        headers=auth(token),
+        json={"display_name": "  Nyaya User  ", "preferred_language": "te"},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["display_name"] == "Nyaya User"
+    assert updated.json()["preferred_language"] == "te"
+
+    forbidden_field = client.patch(
+        "/api/v1/profile",
+        headers=auth(token),
+        json={"email": "changed@example.invalid"},
+    )
+    assert forbidden_field.status_code == 422
+
+
 def create_upload_consent(client: TestClient, token: str) -> str:
     response = client.post(
         "/api/v1/consents",

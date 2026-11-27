@@ -74,6 +74,10 @@ class TokenVerifier:
                     audience="authenticated",
                     issuer=self._settings.jwt_issuer,
                 )
+                if claims.get("role") != "authenticated" or claims.get("is_anonymous") is True:
+                    raise jwt.InvalidTokenError(
+                        "A non-anonymous authenticated-user session is required"
+                    )
             return UUID(str(claims["sub"]))
         except PyJWKClientConnectionError as error:
             raise HTTPException(

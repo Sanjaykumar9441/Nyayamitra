@@ -17,6 +17,7 @@ import {
 import { useLanguage } from "@/lib/language";
 import { Button } from "@/components/ui/button";
 import { ThemeToggle } from "@/components/features/theme-toggle";
+import { useAuth } from "@/lib/supabase/auth-provider";
 import {
   Dialog,
   DialogClose,
@@ -37,9 +38,15 @@ const navigation = [
 
 export function SiteShell({ children }: { children: ReactNode }) {
   const { locale, setLocale, highContrast, setHighContrast, t } = useLanguage();
+  const { enabled: authEnabled, user, signOut } = useAuth();
   const [helpOpen, setHelpOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [authError, setAuthError] = useState("");
   const pathname = usePathname();
+  const handleSignOut = () => {
+    setAuthError("");
+    void signOut().catch(() => setAuthError(t("signOutError")));
+  };
 
   return (
     <Dialog open={helpOpen} onOpenChange={setHelpOpen}>
@@ -67,6 +74,9 @@ export function SiteShell({ children }: { children: ReactNode }) {
               </select>
             </label>
             <ThemeToggle />
+            {authEnabled && (user
+              ? <Button className="auth-header-button" onClick={handleSignOut} variant="quiet">{t("signOut")}</Button>
+              : <Link className="auth-header-link" href="/auth">{t("signIn")}</Link>)}
             <Button className="help-button" onClick={() => setHelpOpen(true)} variant="quiet">
               <ShieldAlert size={18} aria-hidden="true" /><span>{t("urgentHelp")}</span>
             </Button>
@@ -89,11 +99,15 @@ export function SiteShell({ children }: { children: ReactNode }) {
             </Button>
           </div>
         </div>
+        {authError && <p className="auth-error" role="alert">{authError}</p>}
         {mobileOpen && (
           <nav className="mobile-menu" aria-label={t("openNavigation")}>
             {navigation.map(({ href, key }) => (
               <Link href={href} key={href} onClick={() => setMobileOpen(false)}>{t(key)}</Link>
             ))}
+            {authEnabled && (user
+              ? <button className="mobile-help-link" onClick={() => { handleSignOut(); setMobileOpen(false); }} type="button">{t("signOut")}</button>
+              : <Link href="/auth" onClick={() => setMobileOpen(false)}>{t("signIn")}</Link>)}
             <button
               aria-pressed={highContrast}
               className="mobile-help-link"

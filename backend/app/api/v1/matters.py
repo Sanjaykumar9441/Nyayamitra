@@ -83,7 +83,7 @@ def delete_matter(
     )
     for document in documents:
         try:
-            storage.delete(str(document["storage_path"]))
+            storage.delete(str(document["storage_path"]), principal.access_token)
         except StorageObjectNotFound:
             pass
 

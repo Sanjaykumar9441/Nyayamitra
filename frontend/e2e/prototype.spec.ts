@@ -54,6 +54,12 @@ test("assistant fits the mobile viewport in Telugu", async ({ page }) => {
   expect(metrics.scrollWidth <= metrics.clientWidth, JSON.stringify(metrics)).toBe(true);
 });
 
+test("demo mode keeps Supabase account forms disabled", async ({ page }) => {
+  await page.goto("/auth");
+  await expect(page.getByRole("heading", { name: "Sign-in is not enabled in this demo" })).toBeVisible();
+  await expect(page.getByLabel("Email address")).toHaveCount(0);
+});
+
 test("MVP routes render in both languages on mobile and desktop", async ({ page }) => {
   test.setTimeout(600_000);
   const routes = [

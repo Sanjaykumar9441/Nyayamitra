@@ -226,6 +226,7 @@ async def upload_document(
         safe_name,
         expected_type,
         content,
+        principal.access_token,
     )
     now = datetime.now(UTC).isoformat()
     try:
@@ -244,7 +245,7 @@ async def upload_document(
             },
         )
     except (StoreError, sqlite3.Error):
-        storage.delete(storage_path)
+        storage.delete(storage_path, principal.access_token)
         raise
     return _document_response(row)
 
@@ -291,7 +292,7 @@ def download_document(
 ) -> Response:
     row = _owned_document(document_id, principal.user_id, store)
     try:
-        content = storage.read(str(row["storage_path"]))
+        content = storage.read(str(row["storage_path"]), principal.access_token)
     except StorageObjectNotFound as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -342,7 +343,7 @@ def analyze_document(
         )
 
     try:
-        content = storage.read(str(row["storage_path"]))
+        content = storage.read(str(row["storage_path"]), principal.access_token)
     except StorageObjectNotFound as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -479,7 +480,7 @@ def delete_document(
 ) -> None:
     row = _owned_document(document_id, principal.user_id, store)
     try:
-        storage.delete(str(row["storage_path"]))
+        storage.delete(str(row["storage_path"]), principal.access_token)
     except StorageObjectNotFound as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

@@ -2,6 +2,7 @@ const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "") ??
   "http://127.0.0.1:8000/api/v1";
 const DEMO_TOKEN_KEY = "nyayamitra-demo-token";
+const SUPABASE_AUTH_MODE = process.env.NEXT_PUBLIC_AUTH_MODE === "supabase";
 
 export class ApiError extends Error {
   constructor(
@@ -22,6 +23,13 @@ export interface Matter {
   status: string;
   issue_summary: string | null;
   updated_at: string;
+}
+
+export interface Profile {
+  id: string;
+  email: string | null;
+  display_name: string | null;
+  preferred_language: "en" | "te";
 }
 
 export interface Task {
@@ -165,6 +173,17 @@ async function getDemoToken(): Promise<string> {
   return session.access_token;
 }
 
+async function getAccessToken(): Promise<string> {
+  if (!SUPABASE_AUTH_MODE) return getDemoToken();
+  const { getSupabaseBrowserClient } = await import("@/lib/supabase/client");
+  const supabase = getSupabaseBrowserClient();
+  if (!supabase) throw new ApiError("Supabase authentication is not configured.", 500);
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw new ApiError("Your session could not be refreshed. Sign in again.", 401);
+  if (!data.session?.access_token) throw new ApiError("Sign in to continue.", 401);
+  return data.session.access_token;
+}
+
 function errorMessage(payload: unknown, fallback: string): string {
   if (typeof payload === "object" && payload !== null && "detail" in payload) {
     const detail = payload.detail;
@@ -184,7 +203,7 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const headers = new Headers(init.headers);
   if (authenticated) {
-    headers.set("Authorization", `Bearer ${await getDemoToken()}`);
+    headers.set("Authorization", `Bearer ${await getAccessToken()}`);
   }
   if (init.body && !(init.body instanceof FormData) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
@@ -211,7 +230,7 @@ export async function apiRequest<T>(
 }
 
 export async function apiDownload(path: string, init: RequestInit = {}): Promise<Blob> {
-  const token = await getDemoToken();
+  const token = await getAccessToken();
   const headers = new Headers(init.headers);
   headers.set("Authorization", `Bearer ${token}`);
   const response = await fetch(`${API_BASE_URL}${path}`, { ...init, headers });

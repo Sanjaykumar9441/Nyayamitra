@@ -24,11 +24,12 @@ class StorageAdapter(Protocol):
         filename: str,
         content_type: str,
         content: bytes,
+        access_token: str | None = None,
     ) -> str: ...
 
-    def read(self, storage_path: str) -> bytes: ...
+    def read(self, storage_path: str, access_token: str | None = None) -> bytes: ...
 
-    def delete(self, storage_path: str) -> None: ...
+    def delete(self, storage_path: str, access_token: str | None = None) -> None: ...
 
     def close(self) -> None: ...
 
@@ -51,7 +52,9 @@ class LocalStorageAdapter:
         filename: str,
         content_type: str,
         content: bytes,
+        access_token: str | None = None,
     ) -> str:
+        del access_token
         del content_type
         storage_path = f"{user_id}/{document_id}/{filename}"
         path = self._path(storage_path)
@@ -63,7 +66,8 @@ class LocalStorageAdapter:
             raise StorageError("Could not save uploaded file") from error
         return storage_path
 
-    def read(self, storage_path: str) -> bytes:
+    def read(self, storage_path: str, access_token: str | None = None) -> bytes:
+        del access_token
         path = self._path(storage_path)
         try:
             return path.read_bytes()
@@ -72,7 +76,8 @@ class LocalStorageAdapter:
         except OSError as error:
             raise StorageError("Could not read stored file") from error
 
-    def delete(self, storage_path: str) -> None:
+    def delete(self, storage_path: str, access_token: str | None = None) -> None:
+        del access_token
         path = self._path(storage_path)
         try:
             path.unlink()
@@ -89,16 +94,19 @@ class LocalStorageAdapter:
 
 
 class SupabaseStorageAdapter:
-    def __init__(self, supabase_url: str, service_role_key: str, bucket: str) -> None:
+    def __init__(self, supabase_url: str, anon_key: str, bucket: str) -> None:
         self._bucket = bucket
         self._client = httpx.Client(
             base_url=f"{supabase_url.rstrip('/')}/storage/v1/",
-            headers={
-                "apikey": service_role_key,
-                "Authorization": f"Bearer {service_role_key}",
-            },
+            headers={"apikey": anon_key},
             timeout=30,
         )
+
+    @staticmethod
+    def _authorization(access_token: str | None) -> dict[str, str]:
+        if not access_token:
+            raise StorageError("An authenticated user token is required for Storage access")
+        return {"Authorization": f"Bearer {access_token}"}
 
     def _object_url(self, storage_path: str) -> str:
         return f"object/{quote(self._bucket, safe='')}/{quote(storage_path, safe='/')}"
@@ -110,22 +118,30 @@ class SupabaseStorageAdapter:
         filename: str,
         content_type: str,
         content: bytes,
+        access_token: str | None = None,
     ) -> str:
         storage_path = f"{user_id}/{document_id}/{filename}"
         try:
             response = self._client.post(
                 self._object_url(storage_path),
                 content=content,
-                headers={"Content-Type": content_type, "x-upsert": "false"},
+                headers={
+                    **self._authorization(access_token),
+                    "Content-Type": content_type,
+                    "x-upsert": "false",
+                },
             )
             response.raise_for_status()
         except httpx.HTTPError as error:
             raise StorageError("Could not save uploaded file") from error
         return storage_path
 
-    def read(self, storage_path: str) -> bytes:
+    def read(self, storage_path: str, access_token: str | None = None) -> bytes:
         try:
-            response = self._client.get(self._object_url(storage_path))
+            response = self._client.get(
+                self._object_url(storage_path),
+                headers=self._authorization(access_token),
+            )
             if response.status_code == 404:
                 raise StorageObjectNotFound("Stored file was not found")
             response.raise_for_status()
@@ -135,9 +151,12 @@ class SupabaseStorageAdapter:
         except httpx.HTTPError as error:
             raise StorageError("Could not read stored file") from error
 
-    def delete(self, storage_path: str) -> None:
+    def delete(self, storage_path: str, access_token: str | None = None) -> None:
         try:
-            response = self._client.delete(self._object_url(storage_path))
+            response = self._client.delete(
+                self._object_url(storage_path),
+                headers=self._authorization(access_token),
+            )
             if response.status_code == 404:
                 raise StorageObjectNotFound("Stored file was not found")
             response.raise_for_status()
