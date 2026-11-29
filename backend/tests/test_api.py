@@ -3,16 +3,15 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Iterator
-from dataclasses import replace
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import fitz
 import pytest
 from docx import Document as WordDocument
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from app.adapters.embeddings import LocalHashEmbeddings
@@ -29,35 +28,54 @@ _LEGAL_ANSWER_EVALUATION = json.loads(
 )
 
 
-def build_settings(data_directory: Path, rate_limit: int = 100) -> Settings:
+def build_settings(_data_directory: Path, rate_limit: int = 100) -> Settings:
     return Settings(
         app_env="test",
-        demo_mode=True,
         frontend_url="http://localhost:3000",
-        supabase_url=None,
-        supabase_anon_key=None,
-        supabase_service_role_key=None,
+        supabase_url="https://project.supabase.co",
+        supabase_anon_key="test-anon-key",
+        supabase_service_role_key="test-service-role-key",
         storage_bucket="user-documents",
         max_upload_mb=1,
         allowed_upload_types=frozenset({"pdf", "png", "jpg", "jpeg", "txt"}),
         rate_limit_per_minute=rate_limit,
-        data_directory=data_directory,
-        demo_auth_secret="test-only-signing-key-for-local-tests-32",
+        llm_provider="mock",
+        gemini_api_key=None,
+        gemini_model="gemini-2.5-flash",
     )
+
+
+class StaticTokenVerifier:
+    def __init__(self) -> None:
+        self._tokens: dict[str, UUID] = {}
+
+    def register(self, token: str, user_id: UUID) -> None:
+        self._tokens[token] = user_id
+
+    def verify(self, token: str) -> UUID:
+        if token not in self._tokens:
+            raise HTTPException(status_code=401, detail="Invalid test token")
+        return self._tokens[token]
 
 
 @pytest.fixture
 def client(tmp_path: Path) -> Iterator[TestClient]:
-    application = create_app(build_settings(tmp_path))
+    application = create_app(
+        build_settings(tmp_path),
+        store=SQLiteStore(tmp_path / "test.sqlite3"),
+        storage=LocalStorageAdapter(tmp_path / "private-files"),
+    )
     with TestClient(application) as test_client:
+        test_client.app.state.verifier = StaticTokenVerifier()
         yield test_client
 
 
-def demo_user(client: TestClient) -> tuple[str, str]:
-    response = client.post("/api/v1/auth/demo")
-    assert response.status_code == 201
-    data = response.json()
-    return data["access_token"], data["user_id"]
+def _make_test_user(client: TestClient) -> tuple[str, str]:
+    user_id = uuid4()
+    token = str(uuid4())
+    client.app.state.store.ensure_user(user_id)
+    client.app.state.verifier.register(token, user_id)
+    return token, str(user_id)
 
 
 def auth(token: str) -> dict[str, str]:
@@ -67,7 +85,7 @@ def auth(token: str) -> dict[str, str]:
 def test_authenticated_profile_is_owner_scoped_and_rejects_email_changes(
     client: TestClient,
 ) -> None:
-    token, user_id = demo_user(client)
+    token, user_id = _make_test_user(client)
 
     profile = client.get("/api/v1/profile", headers=auth(token))
     assert profile.status_code == 200
@@ -198,7 +216,7 @@ def upload_pdf(client: TestClient, token: str, consent_id: str):
 def test_health_and_openapi_are_available(client: TestClient) -> None:
     health = client.get("/health")
     assert health.status_code == 200
-    assert health.json() == {"status": "ok", "mode": "demo"}
+    assert health.json() == {"status": "ok"}
 
     schema = client.get("/openapi.json")
     assert schema.status_code == 200
@@ -227,7 +245,7 @@ def test_protected_endpoints_require_a_valid_bearer_token(client: TestClient) ->
 def test_chat_fails_closed_without_sources_and_asks_for_jurisdiction(
     client: TestClient,
 ) -> None:
-    token, _ = demo_user(client)
+    token, _ = _make_test_user(client)
 
     missing_location = client.post(
         "/api/v1/chat",
@@ -254,7 +272,7 @@ def test_chat_fails_closed_without_sources_and_asks_for_jurisdiction(
 
 
 def test_chat_quotes_retrieved_excerpt_with_its_source(client: TestClient) -> None:
-    token, _ = demo_user(client)
+    token, _ = _make_test_user(client)
     excerpt = "This synthetic test excerpt verifies source quotation behavior."
     source_id = add_test_source(client, excerpt)
 
@@ -275,7 +293,7 @@ def test_chat_quotes_retrieved_excerpt_with_its_source(client: TestClient) -> No
 def test_high_risk_chat_returns_escalation_instead_of_routine_answer(
     client: TestClient,
 ) -> None:
-    token, _ = demo_user(client)
+    token, _ = _make_test_user(client)
     response = client.post(
         "/api/v1/chat",
         headers=auth(token),
@@ -289,7 +307,7 @@ def test_high_risk_chat_returns_escalation_instead_of_routine_answer(
 
 
 def test_chat_is_not_saved_without_explicit_opt_in(client: TestClient) -> None:
-    token, _ = demo_user(client)
+    token, _ = _make_test_user(client)
     response = client.post(
         "/api/v1/chat",
         headers=auth(token),
@@ -301,7 +319,7 @@ def test_chat_is_not_saved_without_explicit_opt_in(client: TestClient) -> None:
 
 
 def test_chat_persists_conversation_only_after_opt_in(client: TestClient) -> None:
-    token, user_id = demo_user(client)
+    token, user_id = _make_test_user(client)
     response = client.post(
         "/api/v1/chat",
         headers=auth(token),
@@ -339,7 +357,7 @@ def test_synthetic_legal_answer_evaluation_fails_closed(
     client: TestClient,
     case: dict[str, object],
 ) -> None:
-    token, _ = demo_user(client)
+    token, _ = _make_test_user(client)
     response = client.post(
         "/api/v1/chat",
         headers=auth(token),
@@ -357,8 +375,8 @@ def test_synthetic_legal_answer_evaluation_fails_closed(
 
 
 def test_users_cannot_read_each_others_matters_or_documents(client: TestClient) -> None:
-    token_a, user_a = demo_user(client)
-    token_b, _ = demo_user(client)
+    token_a, user_a = _make_test_user(client)
+    token_b, _ = _make_test_user(client)
 
     created = client.post(
         "/api/v1/matters",
@@ -426,8 +444,8 @@ def test_users_cannot_read_each_others_matters_or_documents(client: TestClient) 
 def test_matter_deletion_is_owner_scoped_and_removes_linked_data_and_files(
     client: TestClient,
 ) -> None:
-    token_a, user_a = demo_user(client)
-    token_b, _ = demo_user(client)
+    token_a, user_a = _make_test_user(client)
+    token_b, _ = _make_test_user(client)
     headers_a = auth(token_a)
     matter = client.post(
         "/api/v1/matters",
@@ -500,8 +518,8 @@ def test_matter_deletion_is_owner_scoped_and_removes_linked_data_and_files(
 
 
 def test_document_upload_requires_owned_active_consent(client: TestClient) -> None:
-    token_a, _ = demo_user(client)
-    token_b, _ = demo_user(client)
+    token_a, _ = _make_test_user(client)
+    token_b, _ = _make_test_user(client)
     consent_id = create_upload_consent(client, token_a)
 
     assert upload_pdf(client, token_b, consent_id).status_code == 403
@@ -520,7 +538,7 @@ def test_document_upload_requires_owned_active_consent(client: TestClient) -> No
 
 
 def test_document_upload_enforces_extension_mime_signature_and_size(client: TestClient) -> None:
-    token, _ = demo_user(client)
+    token, _ = _make_test_user(client)
     consent_id = create_upload_consent(client, token)
 
     def upload(filename: str, content_type: str, content: bytes):
@@ -546,8 +564,8 @@ def test_document_upload_enforces_extension_mime_signature_and_size(client: Test
 def test_document_analysis_requires_processing_consent_and_returns_page_references(
     client: TestClient,
 ) -> None:
-    token_a, _ = demo_user(client)
-    token_b, _ = demo_user(client)
+    token_a, _ = _make_test_user(client)
+    token_b, _ = _make_test_user(client)
     upload_consent = create_upload_consent(client, token_a)
     uploaded = upload_pdf_content(client, token_a, upload_consent, make_pdf("page one", "page two"))
     assert uploaded.status_code == 201
@@ -629,7 +647,7 @@ def test_document_analysis_requires_processing_consent_and_returns_page_referenc
 
 
 def test_image_only_pdf_is_explicitly_marked_as_needing_ocr(client: TestClient) -> None:
-    token, _ = demo_user(client)
+    token, _ = _make_test_user(client)
     upload_consent = create_upload_consent(client, token)
     uploaded = upload_pdf_content(client, token, upload_consent, make_pdf(""))
     assert uploaded.status_code == 201
@@ -648,7 +666,7 @@ def test_image_only_pdf_is_explicitly_marked_as_needing_ocr(client: TestClient) 
 
 
 def test_document_analysis_rejects_invalid_pdf(client: TestClient) -> None:
-    token, _ = demo_user(client)
+    token, _ = _make_test_user(client)
     uploaded = upload_pdf(client, token, create_upload_consent(client, token))
     assert uploaded.status_code == 201
     processing_consent = create_processing_consent(client, token)
@@ -664,7 +682,7 @@ def test_document_analysis_rejects_invalid_pdf(client: TestClient) -> None:
 
 
 def test_document_processing_consent_scope_must_match_purpose(client: TestClient) -> None:
-    token, _ = demo_user(client)
+    token, _ = _make_test_user(client)
     response = client.post(
         "/api/v1/consents",
         headers=auth(token),
@@ -674,7 +692,7 @@ def test_document_processing_consent_scope_must_match_purpose(client: TestClient
 
 
 def test_draft_templates_completeness_revisions_and_exports(client: TestClient) -> None:
-    token, _ = demo_user(client)
+    token, _ = _make_test_user(client)
     headers = auth(token)
     templates = client.get("/api/v1/draft-templates?language=te", headers=headers)
     assert templates.status_code == 200
@@ -695,7 +713,7 @@ def test_draft_templates_completeness_revisions_and_exports(client: TestClient) 
     assert incomplete_result["completeness"]["complete"] is False
     assert incomplete_result["template_version"] == "1.0.0"
     assert "review" in incomplete_result["review_status"]
-    token_b, _ = demo_user(client)
+    token_b, _ = _make_test_user(client)
     assert (
         client.get(
             f"/api/v1/drafts/{incomplete_result['id']}",
@@ -804,14 +822,14 @@ def test_draft_templates_completeness_revisions_and_exports(client: TestClient) 
     assert (
         client.get(
             f"/api/v1/drafts/{incomplete_result['id']}",
-            headers=auth(demo_user(client)[0]),
+            headers=auth(_make_test_user(client)[0]),
         ).status_code
         == 404
     )
 
 
 def test_draft_rejects_unknown_fields_and_telugu_pdf_without_font(client: TestClient) -> None:
-    token, _ = demo_user(client)
+    token, _ = _make_test_user(client)
     response = client.post(
         "/api/v1/drafts",
         headers=auth(token),
@@ -845,8 +863,8 @@ def test_draft_rejects_unknown_fields_and_telugu_pdf_without_font(client: TestCl
 def test_document_storage_path_must_match_owner_and_document(
     client: TestClient,
 ) -> None:
-    token_a, _ = demo_user(client)
-    _, user_b = demo_user(client)
+    token_a, _ = _make_test_user(client)
+    _, user_b = _make_test_user(client)
     consent_id = create_upload_consent(client, token_a)
     uploaded = upload_pdf(client, token_a, consent_id)
     assert uploaded.status_code == 201
@@ -868,7 +886,7 @@ def test_document_storage_path_must_match_owner_and_document(
 
 
 def test_audit_events_exclude_request_content(client: TestClient) -> None:
-    token, _ = demo_user(client)
+    token, _ = _make_test_user(client)
     secret_text = "private user question that must not be logged"
     response = client.post(
         "/api/v1/chat",
@@ -883,9 +901,15 @@ def test_audit_events_exclude_request_content(client: TestClient) -> None:
 
 
 def test_rate_limit_returns_retry_after(tmp_path: Path) -> None:
-    application: FastAPI = create_app(build_settings(tmp_path, rate_limit=2))
+    application: FastAPI = create_app(
+        build_settings(tmp_path, rate_limit=2),
+        store=SQLiteStore(tmp_path / "limited.sqlite3"),
+        storage=LocalStorageAdapter(tmp_path / "limited-files"),
+    )
     with TestClient(application) as limited_client:
-        token, _ = demo_user(limited_client)
+        limited_client.app.state.verifier = StaticTokenVerifier()
+        token, _ = _make_test_user(limited_client)
+        assert limited_client.get("/api/v1/matters", headers=auth(token)).status_code == 200
         assert limited_client.get("/api/v1/matters", headers=auth(token)).status_code == 200
         response = limited_client.get("/api/v1/matters", headers=auth(token))
         assert response.status_code == 429
@@ -893,7 +917,7 @@ def test_rate_limit_returns_retry_after(tmp_path: Path) -> None:
 
 
 def test_unverified_sources_and_directory_entries_are_not_exposed(client: TestClient) -> None:
-    token, _ = demo_user(client)
+    token, _ = _make_test_user(client)
     store = client.app.state.store
     source_id = "00000000-0000-0000-0000-000000000001"
     store.insert_row(
@@ -938,21 +962,8 @@ def test_unverified_sources_and_directory_entries_are_not_exposed(client: TestCl
     assert client.get("/api/v1/legal-aid").json() == []
 
 
-def test_demo_mode_does_not_issue_guest_tokens_when_disabled(tmp_path: Path) -> None:
-    settings = replace(
-        build_settings(tmp_path),
-        demo_mode=False,
-        supabase_url="https://project.supabase.co",
-        supabase_anon_key="test-anon-key",
-        supabase_service_role_key="test-service-role-key",
-    )
-    application = create_app(
-        settings,
-        store=SQLiteStore(tmp_path / "configured.sqlite3"),
-        storage=LocalStorageAdapter(tmp_path / "configured-files"),
-    )
-    with TestClient(application) as configured_client:
-        assert configured_client.post("/api/v1/auth/demo").status_code == 404
+def test_demo_auth_endpoint_is_removed(client: TestClient) -> None:
+    assert client.post("/api/v1/auth/demo").status_code == 404
 
 
 def test_rate_limit_capacity_recovers_after_a_window(
@@ -974,23 +985,23 @@ def test_storage_adapter_rejects_paths_outside_its_root(tmp_path: Path) -> None:
     storage.close()
 
 
-def test_real_mode_configuration_requires_supabase_keys(
+def test_configuration_requires_supabase_keys_even_when_demo_flag_is_set(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("APP_DEMO_MODE", "false")
+    monkeypatch.setenv("APP_DEMO_MODE", "true")
     monkeypatch.delenv("SUPABASE_URL", raising=False)
     monkeypatch.delenv("NEXT_PUBLIC_SUPABASE_ANON_KEY", raising=False)
     monkeypatch.delenv("SUPABASE_SERVICE_ROLE_KEY", raising=False)
 
-    with pytest.raises(ValueError, match="requires SUPABASE_URL"):
+    with pytest.raises(ValueError, match="SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY"):
         Settings.from_env()
 
 
 def test_workspace_tasks_notes_conversations_and_drafts_are_owner_scoped(
     client: TestClient,
 ) -> None:
-    token_a, _ = demo_user(client)
-    token_b, _ = demo_user(client)
+    token_a, _ = _make_test_user(client)
+    token_b, _ = _make_test_user(client)
     headers_a = auth(token_a)
     headers_b = auth(token_b)
     matter = client.post(

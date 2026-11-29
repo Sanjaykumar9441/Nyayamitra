@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -17,7 +16,6 @@ from app.core.config import Settings
 def production_settings() -> Settings:
     return Settings(
         app_env="test",
-        demo_mode=False,
         frontend_url="https://nyayamitra.example",
         supabase_url="https://project.supabase.co",
         supabase_anon_key="public-key",
@@ -26,8 +24,9 @@ def production_settings() -> Settings:
         max_upload_mb=1,
         allowed_upload_types=frozenset({"pdf"}),
         rate_limit_per_minute=30,
-        data_directory=Path("."),
-        demo_auth_secret="unused-in-production",
+        llm_provider="mock",
+        gemini_api_key=None,
+        gemini_model="gemini-2.5-flash",
     )
 
 

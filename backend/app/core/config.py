@@ -1,40 +1,26 @@
 from __future__ import annotations
 
 import os
-import secrets
 from dataclasses import dataclass
-from pathlib import Path
-
-
-def _read_bool(name: str, default: bool) -> bool:
-    value = os.getenv(name)
-    if value is None:
-        return default
-    normalized = value.strip().lower()
-    if normalized not in {"true", "false"}:
-        raise ValueError(f"{name} must be 'true' or 'false'")
-    return normalized == "true"
 
 
 @dataclass(frozen=True, slots=True)
 class Settings:
     app_env: str
-    demo_mode: bool
     frontend_url: str
-    supabase_url: str | None
-    supabase_anon_key: str | None
-    supabase_service_role_key: str | None
+    supabase_url: str
+    supabase_anon_key: str
+    supabase_service_role_key: str
     storage_bucket: str
     max_upload_mb: int
     allowed_upload_types: frozenset[str]
     rate_limit_per_minute: int
-    data_directory: Path
-    demo_auth_secret: str
+    llm_provider: str
+    gemini_api_key: str | None
+    gemini_model: str
 
     @property
     def jwt_issuer(self) -> str:
-        if self.supabase_url is None:
-            return ""
         return f"{self.supabase_url.rstrip('/')}/auth/v1"
 
     @property
@@ -43,17 +29,23 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> Settings:
-        demo_mode = _read_bool("APP_DEMO_MODE", True)
-        supabase_url = os.getenv("SUPABASE_URL", "").strip() or None
-        anon_key = os.getenv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "").strip() or None
-        service_role_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip() or None
-        if not demo_mode and (supabase_url is None or service_role_key is None or anon_key is None):
+        supabase_url = os.getenv("SUPABASE_URL", "").strip().rstrip("/")
+        anon_key = os.getenv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "").strip()
+        service_role_key = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
+        if not supabase_url or not anon_key or not service_role_key:
             raise ValueError(
-                "APP_DEMO_MODE=false requires SUPABASE_URL, "
-                "NEXT_PUBLIC_SUPABASE_ANON_KEY, and SUPABASE_SERVICE_ROLE_KEY"
+                "SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, and "
+                "SUPABASE_SERVICE_ROLE_KEY are required"
             )
-        if not demo_mode and supabase_url is not None and not supabase_url.startswith("https://"):
-            raise ValueError("SUPABASE_URL must use HTTPS outside demo mode")
+        if not supabase_url.startswith("https://"):
+            raise ValueError("SUPABASE_URL must use HTTPS")
+
+        llm_provider = os.getenv("LLM_PROVIDER", "gemini").strip().lower()
+        if llm_provider not in {"gemini", "mock"}:
+            raise ValueError("LLM_PROVIDER must be 'gemini' or 'mock'")
+        gemini_api_key = os.getenv("GEMINI_API_KEY", "").strip() or None
+        if llm_provider == "gemini" and gemini_api_key is None:
+            raise ValueError("GEMINI_API_KEY is required when LLM_PROVIDER=gemini")
 
         max_upload_mb = int(os.getenv("MAX_UPLOAD_MB", "10"))
         rate_limit = int(os.getenv("RATE_LIMIT_PER_MINUTE", "30"))
@@ -70,19 +62,10 @@ class Settings:
         if not allowed_types:
             raise ValueError("ALLOWED_UPLOAD_TYPES must include at least one file type")
 
-        backend_directory = Path(__file__).resolve().parents[2]
-        data_directory = Path(
-            os.getenv("DEMO_DATA_DIRECTORY", str(backend_directory / ".data"))
-        ).expanduser()
-        demo_auth_secret = os.getenv("DEMO_AUTH_SECRET") or secrets.token_urlsafe(48)
-        if demo_mode and len(demo_auth_secret.encode("utf-8")) < 32:
-            raise ValueError("DEMO_AUTH_SECRET must be at least 32 bytes")
-
         return cls(
             app_env=os.getenv("APP_ENV", "development").strip(),
-            demo_mode=demo_mode,
             frontend_url=os.getenv("FRONTEND_URL", "http://localhost:3000").rstrip("/"),
-            supabase_url=supabase_url.rstrip("/") if supabase_url else None,
+            supabase_url=supabase_url,
             supabase_anon_key=anon_key,
             supabase_service_role_key=service_role_key,
             storage_bucket=os.getenv("STORAGE_BUCKET", "user-documents").strip()
@@ -90,6 +73,8 @@ class Settings:
             max_upload_mb=max_upload_mb,
             allowed_upload_types=allowed_types,
             rate_limit_per_minute=rate_limit,
-            data_directory=data_directory,
-            demo_auth_secret=demo_auth_secret,
+            llm_provider=llm_provider,
+            gemini_api_key=gemini_api_key,
+            gemini_model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+            or "gemini-2.5-flash",
         )

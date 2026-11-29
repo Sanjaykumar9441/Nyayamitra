@@ -15,7 +15,7 @@ function safeNextPath(): string {
 
 export default function AuthPage() {
   const { t } = useLanguage();
-  const { enabled, user, loading } = useAuth();
+  const { user, loading } = useAuth();
   const [mode, setMode] = useState<"signIn" | "signUp" | "forgot">("signIn");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -30,11 +30,6 @@ export default function AuthPage() {
     setError("");
     setNotice("");
     const supabase = getSupabaseBrowserClient();
-    if (!supabase) {
-      setError(t("authNotConfigured"));
-      setPending(false);
-      return;
-    }
 
     if (mode === "signIn") {
       const { data, error: signInError } = await supabase.auth.signInWithPassword({ email, password });
@@ -72,16 +67,6 @@ export default function AuthPage() {
       if (resetError) setError(resetError.message);
       else setNotice(t("resetEmailSent"));
     }
-  }
-
-  if (!enabled) {
-    return (
-      <div className="page page-narrow">
-        <h1>{t("signInUnavailable")}</h1>
-        <p className="lead">{t("guestMode")}</p>
-        <Link className="button button-primary" href="/dashboard">{t("dashboardTitle")}</Link>
-      </div>
-    );
   }
 
   if (loading) return <div className="page page-narrow" role="status">{t("loading")}</div>;

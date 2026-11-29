@@ -16,6 +16,14 @@ async function setTheme(page: import("@playwright/test").Page, theme: "light" | 
   await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /(?!.*dark)/);
 }
 
+test.beforeEach(async ({ page }) => {
+  await page.goto("/auth");
+  await page.getByLabel("Email address").fill("e2e@example.test");
+  await page.getByLabel("Password").fill("Test-password-42!");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
 test("home is responsive, bilingual, and has no critical accessibility violations", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto("/");
@@ -54,10 +62,12 @@ test("assistant fits the mobile viewport in Telugu", async ({ page }) => {
   expect(metrics.scrollWidth <= metrics.clientWidth, JSON.stringify(metrics)).toBe(true);
 });
 
-test("demo mode keeps Supabase account forms disabled", async ({ page }) => {
+test("signing out clears the session and restores Supabase account forms", async ({ page }) => {
   await page.goto("/auth");
-  await expect(page.getByRole("heading", { name: "Sign-in is not enabled in this demo" })).toBeVisible();
-  await expect(page.getByLabel("Email address")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "You're signed in" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByLabel("Email address")).toBeVisible();
+  await expect(page.getByLabel("Password")).toBeVisible();
 });
 
 test("MVP routes render in both languages on mobile and desktop", async ({ page }) => {
@@ -323,11 +333,12 @@ test("privacy settings let users revoke consent and delete a matter", async ({ p
   await expect(page.getByRole("link", { name: matterTitle })).toBeVisible();
 
   const consentCreated = await page.evaluate(async () => {
-    const token = window.localStorage.getItem("nyayamitra-demo-token");
-    if (!token) throw new Error("Demo session was not initialized.");
     const response = await fetch("http://127.0.0.1:8000/api/v1/consents", {
       method: "POST",
-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      headers: {
+        Authorization: "Bearer e2e-test-access-token",
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ purpose: "document_upload", scope: "upload_and_store" }),
     });
     if (!response.ok) throw new Error("Consent fixture could not be created.");

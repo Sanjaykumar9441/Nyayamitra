@@ -12,8 +12,8 @@ from fastapi.responses import JSONResponse, Response
 from starlette.middleware.base import RequestResponseEndpoint
 
 from app.adapters.embeddings import EmbeddingsAdapter, LocalHashEmbeddings
+from app.adapters.llm import GeminiExtractiveAnswerProvider
 from app.adapters.storage import (
-    LocalStorageAdapter,
     StorageAdapter,
     StorageError,
     SupabaseStorageAdapter,
@@ -21,7 +21,7 @@ from app.adapters.storage import (
 from app.api.v1.router import router as api_router
 from app.core.auth import TokenVerifier
 from app.core.config import Settings
-from app.core.database import DataStore, SQLiteStore, StoreError, SupabaseRestStore
+from app.core.database import DataStore, StoreError, SupabaseRestStore
 from app.core.rate_limit import FixedWindowRateLimiter
 from app.services.knowledge import (
     GroundedAnswerProvider,
@@ -38,29 +38,20 @@ def create_app(
     storage: StorageAdapter | None = None,
     embeddings: EmbeddingsAdapter | None = None,
     answer_provider: GroundedAnswerProvider | None = None,
+    token_verifier: TokenVerifier | None = None,
 ) -> FastAPI:
     configured = settings or Settings.from_env()
     if store is None:
-        if configured.demo_mode:
-            store = SQLiteStore(configured.data_directory / "demo.sqlite3")
-        else:
-            if configured.supabase_url is None or configured.supabase_service_role_key is None:
-                raise ValueError("Supabase database configuration is incomplete")
-            store = SupabaseRestStore(
-                configured.supabase_url,
-                configured.supabase_service_role_key,
-            )
+        store = SupabaseRestStore(
+            configured.supabase_url,
+            configured.supabase_service_role_key,
+        )
     if storage is None:
-        if configured.demo_mode:
-            storage = LocalStorageAdapter(configured.data_directory / "documents")
-        else:
-            if configured.supabase_url is None or configured.supabase_anon_key is None:
-                raise ValueError("Supabase storage configuration is incomplete")
-            storage = SupabaseStorageAdapter(
-                configured.supabase_url,
-                configured.supabase_anon_key,
-                configured.storage_bucket,
-            )
+        storage = SupabaseStorageAdapter(
+            configured.supabase_url,
+            configured.supabase_anon_key,
+            configured.storage_bucket,
+        )
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -68,13 +59,21 @@ def create_app(
         application.state.settings = configured
         application.state.store = store
         application.state.storage = storage
-        application.state.verifier = TokenVerifier(configured)
+        application.state.verifier = token_verifier or TokenVerifier(configured)
         application.state.rate_limiter = FixedWindowRateLimiter(configured.rate_limit_per_minute)
         application.state.knowledge_service = KnowledgeService(
             store,
             embeddings or LocalHashEmbeddings(),
         )
-        application.state.answer_provider = answer_provider or MockGroundedAnswerProvider()
+        if answer_provider is not None:
+            application.state.answer_provider = answer_provider
+        elif configured.llm_provider == "gemini" and configured.gemini_api_key:
+            application.state.answer_provider = GeminiExtractiveAnswerProvider(
+                configured.gemini_api_key,
+                configured.gemini_model,
+            )
+        else:
+            application.state.answer_provider = MockGroundedAnswerProvider()
         try:
             yield
         finally:
@@ -167,7 +166,7 @@ def create_app(
 
     @application.get("/health", tags=["health"])
     async def health() -> dict[str, str]:
-        return {"status": "ok", "mode": "demo" if configured.demo_mode else "supabase"}
+        return {"status": "ok"}
 
     return application
 

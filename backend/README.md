@@ -1,12 +1,16 @@
 # NyayaMitra backend
 
-The backend runs without external credentials. In demo mode, SQLite stores
-metadata and a private local directory stores uploaded files. In configured mode,
-the API uses Supabase Auth JWTs, PostgREST and the private Storage bucket. The
-legal-knowledge pipeline uses deterministic local hash embeddings and a
-quote-only mock answer provider unless a reviewed integration is added later.
+The API requires Supabase Auth and Supabase project configuration; demo-token
+authentication and `APP_DEMO_MODE` have been removed. The configured production
+answer provider is Gemini. Use `LLM_PROVIDER=mock` only for isolated
+development/tests that explicitly select the local excerpt provider.
 
 ## Run locally
+
+Configure `SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and
+`SUPABASE_SERVICE_ROLE_KEY` in the backend process environment. The default
+`LLM_PROVIDER=gemini` also requires `GEMINI_API_KEY`. To run without making
+Gemini requests, explicitly set `LLM_PROVIDER=mock`.
 
 From `backend`:
 
@@ -15,45 +19,35 @@ python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --reload
 ```
 
-Demo mode is enabled by default (`APP_DEMO_MODE=true`). Create an isolated guest
-principal with `POST /api/v1/auth/demo`; then send its `access_token` as a Bearer
-token to protected routes. Demo tokens are signed using a process-local random
-secret unless `DEMO_AUTH_SECRET` is configured. Local SQLite and uploaded files
-are written under `backend/.data` unless `DEMO_DATA_DIRECTORY` is set.
+Never expose `SUPABASE_SERVICE_ROLE_KEY` or `GEMINI_API_KEY` to the browser or
+commit them to source control.
 
-## Supabase setup
+## Supabase setup and data isolation
 
-Apply `001_phase2_backend_foundation.sql`, then
-`002_legal_knowledge.sql` from `supabase/migrations` to the configured Supabase
-project using its migration tooling. Set `APP_DEMO_MODE=false`,
-`SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and
-`SUPABASE_SERVICE_ROLE_KEY` in the backend environment. The service-role key is
-backend-only and must never be exposed to the browser.
-The JWT verifier accepts Supabase Auth tokens signed with ES256 or RS256 via the
-project JWKS endpoint; legacy HS256 project tokens are not accepted.
+Apply migrations `001` through `005` from `supabase/migrations`. The API
+validates Supabase Auth tokens using the project's JWKS endpoint and accepts
+authenticated, non-anonymous ES256 or RS256 tokens. Legacy HS256 project tokens
+are not accepted.
 
-The backend uses service-role credentials for database and Storage requests,
-which bypass Supabase RLS. Therefore, every private API query also filters by
-the authenticated user's ID and verifies matter/document ownership before
-reading or writing. The migration enables RLS for direct user access and scopes
-the private Storage bucket to the user's UUID path. Never remove the server-side
-ownership checks.
+The backend uses service-role credentials for PostgREST database requests,
+which bypass Supabase RLS. Every private query therefore filters by the
+authenticated user's ID and verifies matter/document ownership. Storage
+requests use the caller's verified user JWT so the per-user Storage RLS
+policies apply. Never remove the server-side ownership checks.
 
-## Legal knowledge (Phase 3)
+## Legal knowledge and Gemini
 
-`POST /api/v1/chat` is authenticated and ownership-scoped. It filters to
-human-reviewed source records on HTTPS official domains, applies authority,
-jurisdiction, status and effective-date filters, ranks chunks using keyword and
-local hash-embedding similarity, and accepts only exact quoted claims tied to a
-retrieved chunk. Unsupported or uncited claims are discarded. The default mock
-provider returns a verbatim excerpt only; it does not interpret law. Empty
-retrieval returns a clear "couldn't verify" response. Jurisdiction-sensitive
-questions request the missing state/union territory, and urgent-risk wording
-returns a safety notice instead of routine retrieval.
+`POST /api/v1/chat` is authenticated and ownership-scoped. Retrieval filters
+for human-reviewed source records on official HTTPS domains, then ranks chunks
+with keyword and local hash-embedding similarity. The Gemini adapter is
+extractive: it selects up to three complete retrieved passages verbatim and
+returns their chunk IDs. Citation validation drops anything that is not an
+exact retrieved passage. Unsupported output fails closed; no matching passage
+returns a cannot-verify response without calling Gemini.
 
-No legal records are seeded. Chat therefore reports that it cannot verify until
-reviewed sources are ingested. Source material must be obtained and checked by a
-qualified reviewer; the app does not fetch or scrape source websites.
+No legal records are seeded. Chat cannot provide grounded answers until
+reviewed sources are ingested. Source material must be obtained and checked by
+a qualified reviewer; the app does not fetch or scrape source websites.
 
 Ingest one UTF-8 JSON manifest from reviewed-source material:
 
@@ -64,35 +58,30 @@ python -m app.services.ingest_legal_sources path\to\reviewed-source.json
 The manifest has source metadata (`title`, `authority`, HTTPS `url`,
 `jurisdiction`, `document_type`, `publication_date`, `effective_date`,
 `last_verified_at`, `version`, `status`) and a non-empty `sections` array of
-`text` plus optional `page_or_section`. Verified manifests require a timezone-aware `last_verified_at` and an approved
-official government domain (including the official domains listed in the
-specification). Set `status` to `unverified` until a qualified human has reviewed
-the source; unverified records are never retrieved.
-Source versions are retained; retrieval only uses chunks matching the currently
-active version. Do not ingest personal or confidential documents as legal
-sources.
+`text` plus optional `page_or_section`. Verified manifests require a
+timezone-aware `last_verified_at` and an approved official government domain.
+Set `status` to `unverified` until a qualified human has reviewed the source;
+unverified records are never retrieved. Source versions are retained and
+retrieval uses only active versions. Do not ingest personal or confidential
+documents as legal sources.
 
 Conversation content is not persisted unless `save_conversation` is explicitly
-true or the request continues an existing saved conversation. The default
-provider is local-only; no external LLM or embeddings service is configured.
+true or the request continues an existing saved conversation. The process-local
+rate limiter is intended for a single-instance prototype; multi-instance
+production needs a shared rate-limit backend.
 
-Phase 2 APIs also include demo token issuance, matters, conversations list,
-consent recording and revocation, user-owned document upload/download/deletion,
-evidence metadata, tasks, timelines, verified legal-aid listing and verified
-source lookup. `/triage`, document analysis, and draft generation/export have
-typed API contracts but remain `501 phase_not_implemented`; those belong to
-later phases.
+## Other API scope
 
-Document upload sends the file bytes as the request body, the filename in
-`X-Document-Filename`, and a valid consent ID in
-`X-Document-Processing-Consent`. Accepted MIME types and size are configured by
-`ALLOWED_UPLOAD_TYPES` and `MAX_UPLOAD_MB`.
+The API includes authenticated profile, matters, conversations, consent,
+document upload/download/deletion, evidence, tasks, timelines, legal-aid and
+source endpoints. Triage and some later-phase contracts remain
+`501 phase_not_implemented`. See `PROGRESS.md` for current implementation
+status and unverified deployment dependencies.
 
-The in-process fixed-window rate limiter is intended for a single-instance
-prototype. Production multi-instance deployments need a shared rate-limit
-backend. Audit events record route templates, actor IDs and status-independent
-request metadata; request bodies, tokens, file contents and client IPs are not
-stored in the audit table.
+Uploads require an active user-owned consent ID in
+`X-Document-Processing-Consent` and a filename in `X-Document-Filename`.
+Accepted MIME types and size are configured by `ALLOWED_UPLOAD_TYPES` and
+`MAX_UPLOAD_MB`.
 
 ## Quality checks
 
@@ -101,6 +90,3 @@ python -m ruff check app tests
 python -m mypy app
 python -m pytest
 ```
-
-The migrations do not seed legal sources or directory contacts. Document
-analysis/export and additional workspace workflows remain outside Phase 3.

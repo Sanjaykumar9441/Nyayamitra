@@ -15,10 +15,8 @@ const protectedPrefixes = [
 export async function updateSession(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-  const enabled = process.env.NEXT_PUBLIC_AUTH_MODE === "supabase";
-  if (!enabled) return NextResponse.next({ request });
   if (!url || !key) {
-    return new NextResponse("Supabase auth is enabled but its public URL/key are missing.", {
+    return new NextResponse("Supabase public URL/key are missing.", {
       status: 500,
     });
   }

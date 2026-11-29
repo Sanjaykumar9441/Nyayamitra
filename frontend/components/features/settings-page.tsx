@@ -6,10 +6,8 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { apiDownload, apiRequest, type Consent, type Conversation, type Document, type Draft, type Matter, type Profile } from "@/lib/api";
 import { useLanguage, type TextSize } from "@/lib/language";
-import { useAuth } from "@/lib/supabase/auth-provider";
 
 export function SettingsPage() {
-  const { enabled: authEnabled } = useAuth();
   const {
     highContrast,
     lowBandwidth,
@@ -42,7 +40,7 @@ export function SettingsPage() {
       apiRequest<Document[]>("/documents"),
       apiRequest<Conversation[]>("/conversations"),
       apiRequest<Consent[]>("/consents"),
-      authEnabled ? apiRequest<Profile>("/profile") : Promise.resolve(null),
+      apiRequest<Profile>("/profile"),
     ])
       .then(([loadedMatters, loadedDrafts, loadedDocuments, loadedConversations, loadedConsents, loadedProfile]) => {
         if (!active) return;
@@ -61,7 +59,7 @@ export function SettingsPage() {
         if (active) setLoading(false);
       });
     return () => { active = false; };
-  }, [authEnabled, t]);
+  }, [t]);
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -162,7 +160,7 @@ export function SettingsPage() {
       <p className="eyebrow">{t("demoData")}</p>
       <h1>{t("privacyTitle")}</h1>
       <p className="lead">{t("accessibilityIntro")}</p>
-      {authEnabled && profile && (
+      {profile && (
         <Card>
           <h2>{t("profileTitle")}</h2>
           <p className="muted">{profile.email}</p>

@@ -4,8 +4,8 @@
 auth-user profile trigger, row-level security policies, and a private
 `user-documents` Storage bucket. `002_legal_knowledge.sql` adds the legal-source
 ingestion timestamp, chunk index/hash metadata and retrieval index. Apply both
-in order to a configured Supabase project before starting the backend with
-`APP_DEMO_MODE=false`.
+in order to the configured Supabase project before starting the backend. The API
+requires Supabase configuration and does not provide demo authentication.
 
 The migrations contain no user, legal-source, directory, or demo seed data.
 Legal-source rows are ingested by the backend CLI only after authoritative

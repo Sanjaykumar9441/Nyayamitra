@@ -11,13 +11,6 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class DemoSessionResponse(StrictModel):
-    access_token: str
-    token_type: Literal["bearer"] = "bearer"
-    expires_in: int
-    user_id: UUID
-
-
 class MatterCreate(StrictModel):
     title: str = Field(min_length=1, max_length=160)
     category: str = Field(min_length=1, max_length=80)

@@ -38,7 +38,7 @@ const navigation = [
 
 export function SiteShell({ children }: { children: ReactNode }) {
   const { locale, setLocale, highContrast, setHighContrast, t } = useLanguage();
-  const { enabled: authEnabled, user, signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const [helpOpen, setHelpOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [authError, setAuthError] = useState("");
@@ -74,9 +74,9 @@ export function SiteShell({ children }: { children: ReactNode }) {
               </select>
             </label>
             <ThemeToggle />
-            {authEnabled && (user
+            {user
               ? <Button className="auth-header-button" onClick={handleSignOut} variant="quiet">{t("signOut")}</Button>
-              : <Link className="auth-header-link" href="/auth">{t("signIn")}</Link>)}
+              : <Link className="auth-header-link" href="/auth">{t("signIn")}</Link>}
             <Button className="help-button" onClick={() => setHelpOpen(true)} variant="quiet">
               <ShieldAlert size={18} aria-hidden="true" /><span>{t("urgentHelp")}</span>
             </Button>
@@ -105,9 +105,9 @@ export function SiteShell({ children }: { children: ReactNode }) {
             {navigation.map(({ href, key }) => (
               <Link href={href} key={href} onClick={() => setMobileOpen(false)}>{t(key)}</Link>
             ))}
-            {authEnabled && (user
+            {user
               ? <button className="mobile-help-link" onClick={() => { handleSignOut(); setMobileOpen(false); }} type="button">{t("signOut")}</button>
-              : <Link href="/auth" onClick={() => setMobileOpen(false)}>{t("signIn")}</Link>)}
+              : <Link href="/auth" onClick={() => setMobileOpen(false)}>{t("signIn")}</Link>}
             <button
               aria-pressed={highContrast}
               className="mobile-help-link"

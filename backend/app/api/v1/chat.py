@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Request, status
 
+from app.adapters.llm import GeminiProviderError
 from app.api.v1.dependencies import CurrentPrincipal, StoreDependency
 from app.core.database import DataStore
 from app.models.schemas import ChatRequest, ChatResponse, ChatSource
@@ -229,14 +230,16 @@ def send_chat(
             authority=payload.authority,
             as_of=as_of,
         )
-        claims = (
-            knowledge.validate_claims(
-                provider.generate(payload.question, payload.language, passages),
-                passages,
+        try:
+            generated_claims = (
+                provider.generate(payload.question, payload.language, passages) if passages else []
             )
-            if passages
-            else []
-        )
+        except GeminiProviderError as error:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="The answer service is temporarily unavailable. Please try again.",
+            ) from error
+        claims = knowledge.validate_claims(generated_claims, passages)
         claim_by_chunk = {chunk_id for claim in claims for chunk_id in claim.cited_chunk_ids}
         cited_passages = [passage for passage in passages if passage.chunk_id in claim_by_chunk]
         unique_sources: dict[UUID, ChatSource] = {}

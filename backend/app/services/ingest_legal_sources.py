@@ -7,7 +7,7 @@ from pathlib import Path
 from pydantic import ValidationError
 
 from app.core.config import Settings
-from app.core.database import DataStore, SQLiteStore, SupabaseRestStore
+from app.core.database import SupabaseRestStore
 from app.services.knowledge import KnowledgeService, LegalSourceManifest
 
 
@@ -27,12 +27,7 @@ def main() -> int:
     arguments = parser.parse_args()
 
     settings = Settings.from_env()
-    if settings.demo_mode:
-        store: DataStore = SQLiteStore(settings.data_directory / "demo.sqlite3")
-    else:
-        if settings.supabase_url is None or settings.supabase_service_role_key is None:
-            parser.error("Supabase database configuration is incomplete")
-        store = SupabaseRestStore(settings.supabase_url, settings.supabase_service_role_key)
+    store = SupabaseRestStore(settings.supabase_url, settings.supabase_service_role_key)
 
     try:
         manifest = _load_manifest(arguments.manifest)
