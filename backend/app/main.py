@@ -99,6 +99,9 @@ def create_app(
         allow_headers=[
             "Authorization",
             "Content-Type",
+            "apikey",
+            "x-client-info",
+            "x-supabase-api-version",
             "X-Document-Filename",
             "X-Document-Processing-Consent",
         ],

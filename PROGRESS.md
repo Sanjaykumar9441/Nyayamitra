@@ -22,11 +22,11 @@
 
 ## Phase 2 — Backend foundation
 
-**Status:** Complete — local/demo verified; live Supabase deployment remains unverified
+**Status:** Complete — local adapter tests verified; live Supabase deployment remains unverified
 
-- Added validated environment configuration, isolated demo bearer tokens, and Supabase Auth JWT verification through the project's JWKS endpoint.
+- Added validated environment configuration and Supabase Auth JWT verification through the project's JWKS endpoint. Legacy demo-token auth was removed in the current production-auth update.
 - Added ownership-scoped FastAPI contracts for matters, conversations, consent, uploads/downloads/deletion, evidence, tasks, timelines, verified legal-aid entries and verified source lookup. Unknown or other-user matter/document IDs do not expose records.
-- Added SQLite demo persistence and a Supabase PostgREST adapter, plus private local-file and Supabase Storage adapters. Uploads require active, user-owned consent and enforce configured size/type, MIME/signature, safe filename and owner/document storage-path checks.
+- Added SQLite test persistence and a Supabase PostgREST adapter, plus private local-file and Supabase Storage adapters. Uploads require active, user-owned consent and enforce configured size/type, MIME/signature, safe filename and owner/document storage-path checks.
 - Added the Phase 2 Supabase schema migration with RLS, ownership constraints, private storage policies, consent/audit tables and verified-data protections. No legal sources or directory contacts are seeded.
 - Added route-template audit events that omit request bodies, tokens, file contents and client IPs, and an in-process fixed-window rate limiter.
 - Triage, document analysis, draft generation and export are contract-only and return `501`; later-phase functionality has not been started.
@@ -50,7 +50,7 @@
 - Added authenticated template listing, draft creation, owner-scoped retrieval, editing and deletion, and per-version revision history. Required fields must be complete before export; saved drafts retain template version and jurisdiction metadata and stay marked `draft_review_required`.
 - Added direct PDF and DOCX downloads. English PDF and English/Telugu DOCX output are covered by tests. Telugu PDF export is deliberately rejected unless a Telugu TrueType font is available/configured; complex-script rendering still needs deployment-host verification.
 - Replaced the document-analysis placeholder with consent-gated PyMuPDF extraction for selectable PDF text. Extracted pages and page numbers are persisted and returned; processing requires a separate active `document_processing` / `extract_text` consent. Image-only PDFs return `needs_ocr` because OCR is not configured; partial extraction and legal-deadline limitations are surfaced.
-- Added SQLite compatibility columns/tables and Supabase migration `003_phase4_documents.sql` for draft metadata and revision snapshots. At Phase 4 completion, the frontend draft screen was still a local prototype; Phase 5 subsequently connected the workspace to the authenticated local demo API.
+- Added SQLite compatibility columns/tables and Supabase migration `003_phase4_documents.sql` for draft metadata and revision snapshots. At Phase 4 completion, the frontend draft screen was still a local prototype; Phase 5 subsequently connected the workspace to the authenticated API.
 - Added tests for both templates, required-field gating, editing/revisions/deletion, PDF/DOCX output, page references, re-analysis, processing-consent ownership/revocation, image-only/invalid PDFs and draft ownership.
 
 ## Phase 5 — Workspace
@@ -85,35 +85,34 @@
 
 ## Supabase Authentication Implementation
 
-**Status:** Implemented and locally verified; live Supabase/Brevo integration and two-account isolation tests remain pending
+**Status:** Demo authentication removed; Supabase-only auth and Gemini configuration implemented. Local verification is being refreshed; live Supabase/Brevo/Gemini calls remain unverified.
 
-- Added Supabase browser auth with PKCE signup/login, email verification callback, password reset and update, cookie-backed session persistence/refresh, and logout. `NEXT_PUBLIC_AUTH_MODE=demo` preserves existing demo behavior; real auth is enabled only with `NEXT_PUBLIC_AUTH_MODE=supabase`.
-- Added Next.js middleware protection for dashboard, assistant, intake, drafts, matters, documents, workspace and settings routes. The API client sends the current Supabase access token instead of creating demo tokens in real-auth mode.
-- Tightened production JWT validation to require the project's issuer, `authenticated` audience, an authenticated role, and a non-anonymous user. Demo JWTs remain disabled only when `APP_DEMO_MODE=false`.
+- Added Supabase browser auth with PKCE signup/login, email verification callback, password reset and update, cookie-backed session persistence/refresh, and logout.
+- Removed `APP_DEMO_MODE`, demo token signing/verification, the demo-auth endpoint and frontend guest/demo authentication. Supabase Auth is now required; protected pages and API requests use the Supabase session.
+- Tightened JWT validation to require the project's issuer, `authenticated` audience, an authenticated role, and a non-anonymous user.
 - Added authenticated `/api/v1/profile` read/update endpoints with email kept server-managed, additive profile columns and an `auth.users` synchronization trigger in migration `005_auth_profiles.sql`. Existing data APIs continue to filter by the verified principal's user ID while using the server-only service role for database requests.
 - Supabase Storage now uses the public anon/publishable API key plus each request's verified user JWT; service-role credentials are no longer used for file operations, so the existing per-user Storage RLS policies are enforced.
-- Added `AUTH_SETUP.md` with Vercel/Render environment placement, Supabase redirect configuration, Brevo SMTP settings, migration order and live acceptance steps. Never add the service-role key to Vercel or frontend variables.
-- The repository remains in demo mode by default. Do not switch `APP_DEMO_MODE=false` until migration `005`, both deployment configurations and live signup/verification/login/refresh/logout/reset/profile/ownership/storage checks are complete.
-- The user reports that a Supabase project exists and four SQL operations were run. This session cannot inspect that project's migration history or Brevo SMTP state; apply migration `005` after verifying migrations `001`–`004` are present, then test email delivery and the complete flow with two test accounts.
-- Live deployment smoke check (2026-11-27): Vercel `/auth` now renders signup, sign-in, and password-reset controls. Anonymous visits to `/dashboard`, `/assistant`, and `/settings` redirect to `/auth`; the Supabase Auth settings endpoint reached with the deployed public client key returned HTTP 200. Render `/health` and `/openapi.json` return HTTP 200, while unauthenticated `/api/v1/profile` returns HTTP 401. This verifies frontend Supabase mode and project reachability, but not a real user login, SMTP delivery, or the backend's `APP_DEMO_MODE` value; those require a controlled signup/email or access to service configuration.
-- Gemini is not yet integrated in this repository: `GEMINI_API_KEY` and `LLM_PROVIDER` occur only in `.env.example`, while `backend/app/main.py` always defaults to `MockGroundedAnswerProvider`. Adding a Gemini key in Render alone will not enable generated answers; a reviewed provider adapter and configuration are still required.
+- `AUTH_SETUP.md` documents Vercel/Render environment placement, Supabase redirects, Brevo SMTP setup, Gemini configuration and live acceptance checks. Never add service-role or Gemini keys to Vercel frontend variables.
+- Added a Gemini adapter selected by `LLM_PROVIDER=gemini` (the default) and requiring `GEMINI_API_KEY`. It selects only complete verbatim passages from retrieved reviewed sources; exact-claim validation remains fail-closed. The explicit `mock` provider is retained for isolated local tests, not as an auth or production fallback.
+- Backend tests use injected fake identities and local storage. Those identities are test-only and no demo-token endpoint is shipped.
+- The user reports configuring Supabase, Brevo, and Gemini deployment values. This session cannot inspect Render/Vercel environment values, Supabase migration history, SMTP delivery, or make an authenticated live Gemini request. Apply migration `005` after verifying `001`–`004`, then run live signup/verification/login/refresh/logout/reset/profile/ownership/storage checks.
 
 ## What is real, mocked, and still needs configuration
 
 | Area | Status |
 | --- | --- |
 | Frontend | Real Next.js app and responsive pages; local translations, font assets, and browser-persisted language, accessibility, and theme preferences. Browser speech APIs are optional and have text fallbacks. |
-| Backend | FastAPI bearer-authenticated APIs with SQLite/private local storage in demo mode. Supabase Auth JWT, PostgREST and private Storage adapters are implemented but not exercised against a live project. |
-| Chat, intake and drafts | The connected workspace uses the local authenticated demo API. Chat retrieves only reviewed, verified source excerpts and fails closed if none apply; no external LLM or legal interpretation is enabled. Triage remains `501`. Draft and document APIs are connected to the frontend. |
+| Backend | FastAPI APIs require Supabase Auth JWTs. Production configuration uses Supabase PostgREST/Storage and Gemini; automated tests inject local storage and fake identities. Live project requests are not verified here. |
+| Chat, intake and drafts | Chat retrieves only reviewed, verified source excerpts and fails closed if none apply. Gemini selects verbatim excerpts only; no free-form legal interpretation is generated. Triage remains `501`. |
 | Legal sources | Ingestion, chunking, retrieval, metadata filters, citation validation and the API are implemented. No source corpus is seeded, so the demo cannot provide a grounded legal answer until reviewed sources are ingested. |
 | Directory | The API filters to verified entries, but no contacts are seeded. |
-| Credentials and deployment | Demo works without external keys. The user reports a Supabase project and four SQL operations, but the live schema, SMTP delivery, migrations and deployment variables were not independently verified. Apply migration 005 and run live checks before enabling production auth. Production Supabase configuration and a shared rate limiter for multi-instance deployment remain deployment work. No secret values are in the repository. |
+| Credentials and deployment | Supabase and Gemini credentials are required by the configured runtime and are not in the repository. The user reports configuring deployment values, but live schema, SMTP delivery, migrations, Gemini requests and deployment variables are not independently verified. A shared rate limiter for multi-instance deployment remains production work. |
 
 ## Verification run
 
 - Frontend: `npm run lint`, `npm run typecheck`, `npm run test` (2 tests), `npm run test:e2e` (8 tests), and `npm run build` pass. The Playwright matrix covers all 120 combinations of 15 routes × 2 languages × 2 themes × 2 viewport sizes (360 px and 1440 px), with no horizontal overflow, critical axe violations, or axe text-contrast violations. Targeted high-contrast checks also pass in both themes.
 - Backend: `python -m ruff check app tests`, `python -m ruff format --check app tests`, and `python -m mypy app` pass; `python -m pytest` reports 22 passed with one Starlette/httpx deprecation warning.
-- Phase 3 live smoke test: `python -m uvicorn app.main:app --host 127.0.0.1 --port 8766`; `/health` and `/docs` returned HTTP 200, demo auth returned 201, and `/api/v1/chat` returned HTTP 200 with `needs_verification` and zero sources as expected for an empty corpus. The smoke-test guest row was removed.
+- Historical Phase 3 smoke test, before demo-auth removal: `/health`, `/docs`, the former demo-auth route, and empty-corpus `/api/v1/chat` were exercised locally. The former route is no longer present.
 - Existing local SQLite demo DB initialized with the added Phase 3 columns (`ingested_at`, `chunk_index`, `content_hash`); source-ingestion CLI help was verified.
 - At Phase 3, Supabase migrations 001/002 were reviewed but not executed or integration-tested because no Supabase project/credentials or local SQL migration validator were configured.
 - Phase 4: `python -m ruff check app tests`, `python -m ruff format --check app tests`, `python -m mypy app`, and `python -m pytest` pass; pytest reports 28 passed with five Starlette/httpx deprecation warnings. A temporary backend server returned HTTP 200 for `/health` and `/docs`.
@@ -129,16 +128,16 @@
 - Phase 7 frontend: `npm run lint`, `npm run typecheck`, `npm run test` (4 tests), and `npm run build` pass. The final Playwright suite passes all 12 tests, including the 120-case route/language/theme/viewport matrix, accessibility checks, privacy flows, and keyboard workflows. The matrix checks no horizontal overflow and zero axe critical or color-contrast violations.
 - `npm audit --omit=dev` reports 0 vulnerabilities.
 - Supabase auth update: `.\.venv\Scripts\python.exe -m ruff check app tests`, `.\.venv\Scripts\python.exe -m ruff format --check app tests`, `.\.venv\Scripts\python.exe -m mypy app`, and `.\.venv\Scripts\python.exe -m pytest` pass; pytest reports 43 passed. New tests cover accepted/rejected Supabase JWT roles, profile persistence/field restrictions, and authenticated Storage headers.
-- Supabase auth update: `npm run lint`, `npm run typecheck`, `npm run test` (6 tests), `npm run test:e2e` (13 tests; the 120-combination route matrix plus auth-demo, privacy and accessibility workflows), and `npm run build` pass. Auth-specific live email flows and two-account tests still require the user's configured project.
+- Supabase auth update, before demo-auth removal: frontend lint, type-check, unit tests (6) and 13 Playwright tests passed, including a 120-combination route matrix and privacy/accessibility workflows. Live email flows and two-account tests still require the user's configured project.
 - `npm audit` and `npm audit --omit=dev` both report 0 vulnerabilities after updating the affected Vite dependency.
 
 ## Decisions and assumptions
 
-- Applied the stated defaults: NyayaMitra AI working name, English and Telugu, consumer grievance and RTI examples, guest demo mode, mock assistant, system theme preference and Andhra Pradesh as a configurable pilot label.
+- Applied the stated defaults: NyayaMitra AI working name, English and Telugu, consumer grievance and RTI examples, system theme preference and Andhra Pradesh as a configurable pilot label. Runtime auth now requires Supabase; the mock assistant is selected only when explicitly configured for tests or local development.
 - The 3D scene is intentionally disabled at widths up to 720 px, for reduced-motion preference, and on detected low-end devices; those users get the static themed artwork. This keeps small-screen interaction and form/legal-reading routes lightweight.
 - Because this phase has no reviewed directory dataset, legal-aid entries link only to official portals identified in the specification; no local offices, phone numbers, hours, or verification dates are fabricated.
 - “Emergency help” links to the listed official NALSA portal and explicitly says no emergency telephone number has been verified for this demo.
-- Demo auth uses a random signing secret per server process unless `DEMO_AUTH_SECRET` is configured; demo tokens do not survive restart by default. Local SQLite and uploaded files are stored under `backend/.data`.
+- Historical implementation notes above may describe the former demo-auth workflow. It has been removed; only tests inject synthetic identities. Local SQLite/files remain test-only adapters.
 - The Supabase JWT verifier requires project Auth tokens signed with ES256 or RS256; legacy HS256 tokens are not accepted.
 - Production PostgREST database requests use the server-only Supabase service-role key, which bypasses RLS; route-level user and ownership filters therefore remain mandatory. Storage uses the caller's user JWT so its per-user RLS policies apply. These policies still need live project validation.
 - The rate limiter is process-local and IP-keyed; production multi-instance deployment requires a shared limiter.
@@ -147,14 +146,14 @@
 - The Phase 4 templates are deliberately generic, unreviewed starting points. Telugu template wording has not received qualified legal-language review; the API exposes this status and advises confirmation of the correct authority and current procedure.
 - Text extraction is limited to digital/selectable PDF text, 300 pages, and 500,000 extracted characters. No OCR is configured. Extracted dates are explicitly not represented as legal deadlines.
 - English PDF export uses ReportLab's built-in font. Telugu PDF export requires `NYAYAMITRA_TELUGU_FONT` or an available known system font, and glyph shaping/coverage must be checked on the actual deployment host. DOCX output preserves Unicode text but does not embed a font.
-- The connected workspace uses the authenticated local demo API for draft and document workflows; it is not connected to a live Supabase deployment.
+- The connected workspace uses authenticated API routes for draft and document workflows; live Supabase integration remains unverified.
 
 ## Remaining before production
 
 - Ingest a small set of primary official sources only after qualified review, and evaluate retrieval/citation quality against a reviewed English/Telugu question set.
 - Select and configure a real embeddings/LLM provider only after reviewing its privacy, retention, training-use, regional-processing and contractual terms; add grounded-output evaluation before enabling generated answers.
 - Verify Supabase migrations 001–004 are present, apply `005_auth_profiles.sql`, and integration-test the Supabase database and user-JWT Storage adapters against the configured project.
-- Configure and validate Brevo SMTP, production auth redirects, database, storage, TLS, backups and a shared rate limiter; complete live signup, verification, session, password reset, profile and two-account isolation tests before disabling demo mode.
+- Configure and validate Brevo SMTP, production auth redirects, database, storage, TLS, backups and a shared rate limiter; complete live signup, verification, session, password reset, profile and two-account isolation tests.
 - Verify Andhra Pradesh/District Legal Services Authority contacts and the applicable official service paths before presenting local referrals as verified.
 - Have a qualified reviewer validate Telugu legal terminology and accessibility with assistive technology.
 - Configure and verify a Telugu TrueType font for PDF generation, including visual Telugu shaping; configure OCR only if reviewed, tested OCR becomes available.

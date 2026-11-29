@@ -38,7 +38,7 @@ class E2ETokenVerifier(TokenVerifier):
 
 settings = Settings(
     app_env="test",
-    frontend_url="http://127.0.0.1:3001",
+    frontend_url="http://127.0.0.1:3101",
     supabase_url="http://127.0.0.1:8000",
     supabase_anon_key="e2e-public-key",
     supabase_service_role_key="e2e-server-only-test-key",

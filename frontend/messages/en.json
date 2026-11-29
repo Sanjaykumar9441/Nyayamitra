@@ -97,8 +97,6 @@
   "sensitiveWarning": "Do not include account numbers, identity documents, addresses or other sensitive details.",
   "localOnlyForm": "Information stays in this page only. Nothing is sent or saved.",
   "draftNote": "User-provided information only. Not reviewed, legally verified, or ready to file.",
-  "signInUnavailable": "Sign-in is not enabled in this demo",
-  "guestMode": "Continue in guest demo mode. No account or matter can be saved.",
   "consumerHelpline": "National Consumer Helpline",
   "centralRti": "RTI Online (Central Government)",
   "noUploadControl": "No file picker is provided because upload, consent capture and secure storage are not implemented yet.",

@@ -64,7 +64,7 @@ test("assistant fits the mobile viewport in Telugu", async ({ page }) => {
 
 test("signing out clears the session and restores Supabase account forms", async ({ page }) => {
   await page.goto("/auth");
-  await expect(page.getByRole("heading", { name: "You're signed in" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "You are signed in" })).toBeVisible();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByLabel("Email address")).toBeVisible();
   await expect(page.getByLabel("Password")).toBeVisible();

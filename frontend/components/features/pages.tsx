@@ -189,15 +189,11 @@ export function DraftPage() {
   );
 }
 
-type GenericPageKind = "auth" | "matters" | "workspace" | "documents" | "legalAid" | "settings" | "about" | "sources" | "disclaimer";
+type GenericPageKind = "matters" | "workspace" | "documents" | "legalAid" | "settings" | "about" | "sources" | "disclaimer";
 
 export function GenericPage({ kind }: { kind: GenericPageKind }) {
   const { t, highContrast, setHighContrast } = useLanguage();
   const text: Record<GenericPageKind, { title: string; body: string }> = {
-    auth: {
-      title: t("signInUnavailable"),
-      body: t("guestMode"),
-    },
     matters: { title: t("mattersTitle"), body: t("emptyState") },
     workspace: { title: t("workspaceTitle"), body: `${t("matterTitle")} · ${t("demoOnly")}` },
     documents: { title: t("documentsTitle"), body: t("uploadConsent") },
@@ -218,7 +214,6 @@ export function GenericPage({ kind }: { kind: GenericPageKind }) {
           <li><strong>{t("consumerHelpline")}</strong><p className="muted">{t("officialPortal")}</p><a href="https://consumerhelpline.gov.in/" rel="noreferrer" target="_blank">consumerhelpline.gov.in ↗</a></li>
           <li><strong>{t("centralRti")}</strong><p className="muted">{t("officialPortal")}</p><a href="https://rtionline.gov.in/" rel="noreferrer" target="_blank">rtionline.gov.in ↗</a></li>
         </ul>}
-        {kind === "auth" && <div className="inline-actions"><Link className="button button-primary" href="/dashboard">{t("dashboardTitle")}</Link></div>}
         {kind === "matters" && <div className="inline-actions"><Link className="button button-secondary" href="/intake">{t("guidedIntake")}</Link><Link className="button button-secondary" href="/matters/demo">{t("matterTitle")}</Link></div>}
         {kind === "workspace" && <div className="inline-actions"><Link className="button button-secondary" href="/assistant">{t("assistant")}</Link><Link className="button button-secondary" href="/drafts">{t("prepareDraft")}</Link></div>}
         {kind === "documents" && <p className="help-text">{t("noUploadControl")}</p>}
